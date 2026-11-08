@@ -54,3 +54,5 @@ native/system/test/bin/
 
 # Local dsh-launcher build output.
 /dsh-launcher/build/
+/dsh-launcher/__pycache__/
+/dsh-launcher/dist/
