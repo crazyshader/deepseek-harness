@@ -39,11 +39,19 @@ def canonical_path(raw: str) -> str:
     return str(Path(raw).resolve())
 
 
-def detect_local_ip() -> str:
-    """返回本机用于对外通信的 IPv4 地址；无法探测时回落到 127.0.0.1。
+# 物理网卡：有 IPv4 默认网关、已连接、且不是 Clash/TUN/虚拟机网卡。
+# 198.18.0.0/15 是 Clash fake-IP 段，即使误判也在此排除。
+_PHYSICAL_ADAPTER_PS = (
+    "Get-NetIPConfiguration | Where-Object {"
+    " $_.IPv4DefaultGateway -and $_.NetAdapter.Status -eq 'Up' -and"
+    " $_.InterfaceDescription -notmatch 'Wintun|TAP|TUN|Meta|Loopback|Hyper-V|vEthernet|WSL' -and"
+    " $_.IPv4Address.IPAddress -notmatch '^198\\.1[89]\\.' } |"
+    " ForEach-Object { $_.IPv4Address.IPAddress }"
+)
 
-    UDP connect 只选定出口网卡，不发送任何数据包。
-    """
+
+def _udp_route_ip() -> str:
+    """UDP connect 只选定默认路由的出口网卡，不发送数据包；TUN 模式下会返回虚拟网卡地址。"""
     import socket
 
     try:
@@ -52,6 +60,27 @@ def detect_local_ip() -> str:
             return str(sock.getsockname()[0])
     except OSError:
         return "127.0.0.1"
+
+
+def detect_local_ip() -> str:
+    """返回物理网卡的 IPv4 地址；枚举失败时回落到默认路由地址，再回落到 127.0.0.1。"""
+    import subprocess
+
+    if sys.platform == "win32":
+        try:
+            out = subprocess.run(
+                ["powershell", "-NoProfile", "-Command", _PHYSICAL_ADAPTER_PS],
+                capture_output=True,
+                text=True,
+                timeout=8,
+                creationflags=subprocess.CREATE_NO_WINDOW,
+            ).stdout
+            for line in out.splitlines():
+                if line.strip():
+                    return line.strip()
+        except (OSError, subprocess.SubprocessError):
+            pass
+    return _udp_route_ip()
 
 
 def detect_project_root() -> str:
