@@ -56,3 +56,9 @@ native/system/test/bin/
 /dsh-launcher/build/
 /dsh-launcher/__pycache__/
 /dsh-launcher/dist/
+
+# Local agent state, temp files, and logs.
+.kiro/
+.kirograph/
+.tmp/
+*.log
